@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Admin · Wolves</title>
+<style>
+:root{--bg:#07090a;--card:#0f1415;--line:#1c2527;--aq:#00f0d0;--t:#e8f0ef;--m:#8da09e;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:15px Inter,system-ui,sans-serif;padding:16px}
+h1,h2{font-family:Oswald,Impact,sans-serif;text-transform:uppercase;letter-spacing:.05em;margin:.2em 0}h1 span,.aq{color:var(--aq)}
+.card{background:var(--card);border:1px solid var(--line);padding:16px;margin:12px 0}
+input,select,button{font:inherit;padding:.65rem .8rem;background:#0a0f10;border:1px solid var(--line);color:var(--t);max-width:100%}
+button{background:var(--aq);color:#031210;font-weight:700;border:0;cursor:pointer}button.o{background:transparent;color:var(--t);border:1px solid var(--aq)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.g{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+a{color:var(--aq)}.m{color:var(--m);font-size:.85rem}img{width:72px;height:72px;object-fit:cover;border:1px solid var(--aq)}
+table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid var(--line);text-align:left;font-size:.9rem}.deb{color:#ff7a7a}
+.hide{display:none}.tabs button{margin-right:6px}
+</style></head><body>
+<div id="login" class="card" style="max-width:360px;margin:12vh auto">
+  <h1>Wolves <span>Admin</span></h1>
+  <form id="lf" class="row" style="flex-direction:column;align-items:stretch">
+    <input id="u" placeholder="Usuario" autocomplete="username" required>
+    <input id="p" type="password" placeholder="Contraseña" autocomplete="current-password" required>
+    <button>Entrar</button><div id="le" class="m"></div>
+  </form>
+</div>
+
+<div id="app" class="hide">
+  <div class="row" style="justify-content:space-between"><h1>Wolves <span>Admin</span></h1><button class="o" id="out">Salir</button></div>
+  <div class="tabs"><button id="t1">Jugadores</button><button class="o" id="t2">Cargos y pagos</button></div>
+
+  <section id="s1"><div id="players" class="g"></div></section>
+
+  <section id="s2" class="hide">
+    <div class="card"><h2>Nuevo cargo</h2>
+      <form id="cf" class="row">
+        <select id="cj" required></select>
+        <select id="cc"><option>Inscripción</option><option>Mensualidad</option><option>Uniformes</option><option>Bandas</option><option>Merch Wolves Flag Football</option><option>Otros</option></select>
+        <input id="co" class="hide" placeholder="Concepto">
+        <input id="ct" type="number" min="1" step="0.01" placeholder="Total MXN" required><button>Crear cargo</button>
+      </form>
+    </div>
+    <div class="card" style="overflow-x:auto"><h2>Saldos</h2>
+      <table><thead><tr><th>Jugador</th><th>Concepto</th><th>Total</th><th>Pagado</th><th>Debe</th><th></th></tr></thead><tbody id="cargos"></tbody></table>
+    </div>
+    <div class="card hide" id="pay"><h2>Registrar pago · <span class="aq" id="ptit"></span></h2>
+      <form id="pf" class="row">
+        <input id="pm" type="number" min="1" step="0.01" placeholder="Monto" required>
+        <select id="pt"><option>Efectivo</option><option>Transferencia</option><option>Tarjeta</option></select>
+        <input id="pn" placeholder="Nota (opcional)">
+        <label class="m"><input id="pe" type="checkbox" checked> Enviar recibo por correo</label>
+        <button>Guardar pago y generar recibo</button><button type="button" class="o" id="pc">Cancelar</button>
+      </form><div id="pr" class="m" style="margin-top:8px"></div>
+    </div>
+  </section>
+</div>
+
+<script>
+const $=i=>document.getElementById(i);
+const el=(t,p={},...k)=>{const e=document.createElement(t);Object.assign(e,p);e.append(...k);return e};
+const $$=n=>'$'+Number(n).toLocaleString('es-MX',{minimumFractionDigits:2});
+async function api(u,o={}){const r=await fetch(u,{credentials:'same-origin',headers:{'content-type':'application/json'},...o,body:o.body&&JSON.stringify(o.body)});
+  const j=await r.json().catch(()=>({}));if(r.status===401&&u!=='/api/login'){show(false)}if(!r.ok)throw new Error(j.error||'Error');return j}
+function show(on){$('login').classList.toggle('hide',on);$('app').classList.toggle('hide',!on);if(on)load()}
+$('lf').onsubmit=async e=>{e.preventDefault();try{await api('/api/login',{method:'POST',body:{user:$('u').value,pass:$('p').value}});$('p').value='';show(true)}catch(x){$('le').textContent=x.message}};
+$('out').onclick=async()=>{await api('/api/logout',{method:'POST'});show(false)};
+api('/api/admin/ping').then(()=>show(true)).catch(()=>{});
+const tab=n=>{$('s1').classList.toggle('hide',n!==1);$('s2').classList.toggle('hide',n!==2);$('t1').className=n===1?'':'o';$('t2').className=n===2?'':'o'};
+$('t1').onclick=()=>tab(1);$('t2').onclick=()=>tab(2);
+$('cc').onchange=e=>{const o=e.target.value==='Otros';$('co').classList.toggle('hide',!o);$('co').required=o};
+
+async function load(){
+  const js=await api('/api/admin/jugadores');
+  $('players').replaceChildren(...js.map(j=>el('div',{className:'card'},
+    el('div',{className:'row'},j.foto_url?el('img',{src:j.foto_url,alt:''}):'',el('div',{},el('b',{},j.nombre),el('div',{className:'m'},`${j.edad} años · ${j.posicion||''}`))),
+    el('div',{className:'m'},'CURP: '+j.curp),el('div',{className:'m'},[j.telefono,j.correo].filter(Boolean).join(' · ')),
+    j.tutor?el('div',{className:'m'},'Tutor: '+j.tutor):'',
+    el('div',{className:'row'},...[['Acta',j.acta_url],['CURP doc.',j.curp_url]].map(([n,u])=>u?el('a',{href:u,target:'_blank',rel:'noopener'},n):'')),
+    el('div',{className:'m'},'Enlaces válidos 5 min · recargar para renovar'))));
+  $('cj').replaceChildren(...js.map(j=>el('option',{value:j.id},j.nombre)));
+  const cs=await api('/api/admin/cargos');
+  $('cargos').replaceChildren(...cs.map(c=>el('tr',{},el('td',{},c.nombre),el('td',{},c.concepto),el('td',{},$$(c.total)),el('td',{},$$(c.pagado)),
+    el('td',{className:+c.saldo>0?'deb':'aq'},$$(c.saldo)),
+    el('td',{},+c.saldo>0?el('button',{onclick:()=>openPay(c)},'Pagar'):'Liquidado'))));
+}
+let cur=null;
+function openPay(c){cur=c;$('ptit').textContent=`${c.nombre} · ${c.concepto} (debe ${$$(c.saldo)})`;$('pm').max=c.saldo;$('pm').value=c.saldo;$('pr').textContent='';$('pay').classList.remove('hide');$('pay').scrollIntoView({behavior:'smooth'})}
+$('pc').onclick=()=>$('pay').classList.add('hide');
+$('cf').onsubmit=async e=>{e.preventDefault();try{await api('/api/admin/cargos',{method:'POST',body:{jugador_id:$('cj').value,concepto:$('cc').value==='Otros'?$('co').value:$('cc').value,total:$('ct').value}});e.target.reset();load()}catch(x){alert(x.message)}};
+$('pf').onsubmit=async e=>{e.preventDefault();try{
+  const r=await api('/api/admin/pagos',{method:'POST',body:{cargo_id:cur.id,monto:$('pm').value,metodo:$('pt').value,nota:$('pn').value,enviar:$('pe').checked}});
+  $('pr').replaceChildren(`Pago guardado. Folio ${r.folio}. `,r.enviado?'Recibo enviado por correo. ':($('pe').checked?'No se pudo enviar el correo (¿el jugador tiene correo?). ':''),el('a',{href:'/api/admin/recibo/'+r.folio,target:'_blank'},'Abrir PDF'));
+  load()}catch(x){$('pr').textContent=x.message}};
+</script></body></html>
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wolves Flag Football | Liga UadeC</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700&family=Oswald:wght@500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<style>
+:root{--bg:#07090a;--card:#0f1415;--line:#1c2527;--aqua:#00f0d0;--txt:#e8f0ef;--mut:#8da09e;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-behavior:smooth;scroll-padding-top:calc(72px + env(safe-area-inset-top,0px))}
+body{background:var(--bg);color:var(--txt);font-family:'Inter',system-ui,sans-serif}
+.display{font-family:'Anton','Oswald',Impact,sans-serif;letter-spacing:.02em;text-transform:uppercase}
+.osw{font-family:'Oswald','Arial Narrow',sans-serif;text-transform:uppercase;letter-spacing:.06em}
+.aqua{color:var(--aqua)}
+.card{background:var(--card);border:1px solid var(--line);transition:transform .25s,border-color .25s,box-shadow .25s}
+.card:hover{transform:translateY(-4px);border-color:var(--aqua);box-shadow:0 10px 30px -10px rgba(0,240,208,.35)}
+.btn{display:inline-block;background:var(--aqua);color:#031210;font-family:'Oswald',sans-serif;text-transform:uppercase;letter-spacing:.08em;font-weight:700;padding:.85rem 1.8rem;clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%);transition:transform .2s,filter .2s}
+.btn:hover{transform:translateX(4px);filter:brightness(1.1)}
+.btn-o{background:transparent;color:var(--txt);border:2px solid var(--aqua);clip-path:none}
+.hero{background:radial-gradient(circle at 75% 30%,rgba(0,240,208,.22),transparent 45%),repeating-linear-gradient(115deg,transparent 0 38px,rgba(255,255,255,.025) 38px 40px),linear-gradient(180deg,#0b1213,#050707)}
+.tab{font-family:'Oswald',sans-serif;text-transform:uppercase;letter-spacing:.08em;padding:.6rem 1.4rem;border:1px solid var(--line);color:var(--mut);transition:.2s}
+.tab.on,.tab:hover{background:var(--aqua);color:#031210;border-color:var(--aqua)}
+.photo{background:linear-gradient(160deg,#12302c,#0a1112 70%);position:relative;overflow:hidden}
+.photo::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent 0 22px,rgba(0,240,208,.06) 22px 23px)}
+input,select{background:#0a0f10;border:1px solid var(--line);color:var(--txt);padding:.8rem 1rem;width:100%;outline:none;transition:border-color .2s}
+input:focus,select:focus{border-color:var(--aqua)}
+input[type=file]{padding:.6rem;font-size:.85rem}input[type=checkbox]{width:auto;accent-color:#00f0d0}dialog::backdrop{background:rgba(0,0,0,.85)}
+.fade{opacity:0;transform:translateY(18px);transition:opacity .6s,transform .6s}
+.fade.in{opacity:1;transform:none}
+.logo-hero{position:absolute;right:2%;top:54%;transform:translateY(-50%);width:min(44vw,520px);mix-blend-mode:lighten;pointer-events:none}
+@media(max-width:767px){.logo-hero{right:50%;transform:translate(50%,-50%);width:92vw;opacity:.28}}
+</style>
+</head>
+<body>
+
+<header class="fixed top-0 inset-x-0 z-50 bg-black/80 backdrop-blur border-b border-[var(--line)]" style="padding-top:env(safe-area-inset-top,0px)">
+  <nav class="max-w-6xl mx-auto px-4 h-[72px] flex items-center justify-between">
+    <a href="#inicio" class="flex items-center gap-2">
+      <img data-logo alt="Wolves Flag Football" class="h-12 w-12 object-contain" style="mix-blend-mode:lighten">
+      <span class="display text-xl leading-none">Wolves <span class="aqua">FF</span></span>
+    </a>
+    <ul class="hidden md:flex gap-7 osw text-sm">
+      <li><a class="hover:text-[var(--aqua)] transition" href="#partidos">Partidos</a></li>
+      <li><a class="hover:text-[var(--aqua)] transition" href="#roster">Roster</a></li>
+      <li><a class="hover:text-[var(--aqua)] transition" href="#galeria">Highlights</a></li>
+      <li><a class="hover:text-[var(--aqua)] transition" href="#tryouts">Tryouts</a></li>
+      <li><a class="hover:text-[var(--aqua)] transition" href="#contacto">Contacto</a></li>
+    </ul>
+    <button id="burger" aria-label="Menú" class="md:hidden p-2"><svg width="26" height="26" fill="none" stroke="#00f0d0" stroke-width="2.5"><path d="M3 7h20M3 13h20M3 19h20"/></svg></button>
+  </nav>
+  <ul id="mobmenu" class="hidden md:hidden osw text-center bg-black border-t border-[var(--line)]">
+    <li><a class="block py-3" href="#partidos">Partidos</a></li><li><a class="block py-3" href="#roster">Roster</a></li><li><a class="block py-3" href="#galeria">Highlights</a></li><li><a class="block py-3" href="#tryouts">Tryouts</a></li><li><a class="block py-3" href="#contacto">Contacto</a></li>
+  </ul>
+</header>
+
+<section id="inicio" class="hero min-h-screen flex items-center pt-24 relative overflow-hidden">
+  <img data-logo alt="Logo Wolves Flag Football" class="logo-hero">
+  <div class="max-w-6xl mx-auto px-4 py-16 relative z-10">
+    <p class="osw aqua text-sm md:text-base mb-4">Liga UadeC · Categoría Libre</p>
+    <h1 class="display text-6xl sm:text-8xl md:text-9xl leading-[.92]">Wolves<br><span class="aqua">Flag Football</span></h1>
+    <p class="osw text-xl md:text-3xl mt-6 text-white/90">Velocidad y precisión</p>
+    <p class="mt-4 max-w-xl text-[var(--mut)]">Manada hambrienta de touchdowns. Entrenamos duro, jugamos limpio y corremos más rápido que el resto.</p>
+    <div class="mt-9 flex flex-wrap gap-4">
+      <a href="#tryouts" class="btn">Únete al Tryout</a>
+      <a href="#partidos" class="btn btn-o">Ver calendario</a>
+    </div>
+    <div class="mt-14 grid grid-cols-3 max-w-lg gap-4 text-center">
+      <div><div class="display text-4xl aqua">12</div><div class="osw text-xs text-[var(--mut)]">Victorias</div></div>
+      <div><div class="display text-4xl aqua">3</div><div class="osw text-xs text-[var(--mut)]">Derrotas</div></div>
+      <div><div class="display text-4xl aqua">18</div><div class="osw text-xs text-[var(--mut)]">Jugadores</div></div>
+    </div>
+  </div>
+</section>
+
+<section id="partidos" class="py-20 px-4 fade">
+  <div class="max-w-6xl mx-auto">
+    <h2 class="display text-4xl md:text-6xl">Scoreboard</h2>
+    <div class="h-1 w-20 bg-[var(--aqua)] mt-3 mb-8"></div>
+    <div class="flex gap-2 mb-8">
+      <button class="tab on" data-t="next">Próximos juegos</button>
+      <button class="tab" data-t="res">Resultados</button>
+    </div>
+    <div id="games" class="grid gap-5 md:grid-cols-2 lg:grid-cols-3"></div>
+  </div>
+</section>
+
+<section id="roster" class="py-20 px-4 bg-[#0a0e0f] fade">
+  <div class="max-w-6xl mx-auto">
+    <h2 class="display text-4xl md:text-6xl">Roster</h2>
+    <div class="h-1 w-20 bg-[var(--aqua)] mt-3 mb-8"></div>
+    <div id="filters" class="flex flex-wrap gap-2 mb-8"></div>
+    <div id="players" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6"></div>
+  </div>
+</section>
+
+<section id="galeria" class="py-20 px-4 fade">
+  <div class="max-w-6xl mx-auto">
+    <h2 class="display text-4xl md:text-6xl">Highlights</h2>
+    <div class="h-1 w-20 bg-[var(--aqua)] mt-3 mb-8"></div>
+    <div id="gallery" class="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4"></div>
+    <p class="text-xs text-[var(--mut)] mt-4">Sustituye estos espacios por tus fotos reales de jugadas y torneos.</p>
+  </div>
+</section>
+
+<section id="tryouts" class="py-20 px-4 bg-[#0a0e0f] fade">
+  <div class="max-w-6xl mx-auto grid lg:grid-cols-2 gap-12">
+    <div>
+      <h2 class="display text-4xl md:text-6xl">Únete a la <span class="aqua">manada</span></h2>
+      <div class="h-1 w-20 bg-[var(--aqua)] mt-3 mb-6"></div>
+      <p class="text-[var(--mut)] mb-6">Regístrate a las pruebas. No necesitas experiencia: buscamos actitud, velocidad y ganas de competir.</p>
+      <form id="form" class="grid gap-4">
+        <input name="n" required placeholder="Nombre completo">
+        <div class="grid grid-cols-2 gap-4"><input name="e" type="number" min="10" max="60" required placeholder="Edad"><input name="t" type="tel" required placeholder="WhatsApp"></div>
+        <input name="m" type="email" required placeholder="Correo electrónico">
+        <select name="p"><option>Posición preferida</option><option>QB</option><option>WR</option><option>Center</option><option>Rusher</option><option>DB</option></select>
+        <input name="curp" required maxlength="18" placeholder="CURP (18 caracteres)" style="text-transform:uppercase" autocomplete="off">
+        <input name="tutor" placeholder="Padre, madre o tutor (si eres menor de 18)">
+        <label class="text-xs text-[var(--mut)]">Fotografía del jugador<input name="foto" type="file" accept="image/*" required class="mt-1"></label>
+        <img id="fotoPrev" alt="Vista previa" class="hidden w-24 h-24 object-cover border border-[var(--aqua)]">
+        <label class="text-xs text-[var(--mut)]">Acta de nacimiento (PDF o imagen)<input name="acta" type="file" accept="application/pdf,image/*" required class="mt-1"></label>
+        <label class="text-xs text-[var(--mut)]">CURP en documento (PDF o imagen)<input name="curpf" type="file" accept="application/pdf,image/*" required class="mt-1"></label>
+        <label class="flex gap-2 text-sm text-[var(--mut)]"><input type="checkbox" name="pv" required class="mt-1"><span>He leído y acepto el <a href="#" data-pv class="aqua underline">Aviso de privacidad</a>.</span></label>
+        <p id="err" class="hidden text-red-400 text-sm"></p>
+        <button class="btn text-left" type="submit">Enviar registro</button>
+        <p id="ok" class="hidden aqua osw">Registro validado. (Modo demostración: los datos y archivos aún no se guardan en ningún servidor.)</p>
+      </form>
+    </div>
+    <div>
+      <h3 class="display text-3xl mb-6">Patrocinadores</h3>
+      <div class="grid grid-cols-2 gap-4">
+        <div class="card h-28 flex items-center justify-center osw text-[var(--mut)]">Tu logo aquí</div>
+        <div class="card h-28 flex items-center justify-center osw text-[var(--mut)]">Tu logo aquí</div>
+        <div class="card h-28 flex items-center justify-center osw text-[var(--mut)]">Tu logo aquí</div>
+        <div class="card h-28 flex items-center justify-center osw text-[var(--mut)]">Tu logo aquí</div>
+      </div>
+      <p class="text-sm text-[var(--mut)] mt-5">¿Tu negocio quiere correr con los Wolves? Escríbenos por WhatsApp.</p>
+    </div>
+  </div>
+</section>
+
+
+
+<dialog id="pvd" class="w-[92%] max-w-2xl p-6 text-sm" style="background:var(--card);color:var(--txt);border:1px solid var(--aqua)">
+  <h3 class="display text-3xl mb-3">Aviso de privacidad</h3>
+  <div class="grid gap-3 max-h-[60vh] overflow-y-auto pr-2 text-[var(--mut)]">
+    <p><b class="text-white">Responsable.</b> Wolves Flag Football (Liga UadeC) es responsable del tratamiento de tus datos personales. Contacto: por WhatsApp, en el pie de esta página.</p>
+    <p><b class="text-white">Datos que recabamos.</b> Nombre, edad, teléfono, correo, CURP, fotografía, acta de nacimiento y datos de tus pagos (concepto, monto y método).</p>
+    <p><b class="text-white">Para qué los usamos.</b> Registrarte en el roster, inscribirte y gestionar tu participación en la liga, identificarte como jugador, emitir recibos de pago y comunicarnos contigo.</p>
+    <p><b class="text-white">Con quién los compartimos.</b> No vendemos tus datos. Solo los compartimos con la liga u organizadores cuando sea indispensable para tu inscripción.</p>
+    <p><b class="text-white">Fotografías.</b> Las fotos que subas para tu registro no se publicarán en la galería o redes sociales sin tu autorización.</p>
+    <p><b class="text-white">Menores de edad.</b> El registro de menores requiere el consentimiento de su padre, madre o tutor.</p>
+    <p><b class="text-white">Tus derechos.</b> Puedes acceder, rectificar o cancelar tus datos y oponerte a su uso (derechos ARCO) escribiéndonos por WhatsApp.</p>
+    <p><b class="text-white">Conservación y cambios.</b> Conservamos tus datos mientras participes en el equipo y el tiempo necesario por obligaciones administrativas. Cualquier cambio a este aviso se publicará en esta página.</p>
+  </div>
+  <form method="dialog" class="mt-5"><button class="btn">Cerrar</button></form>
+</dialog>
+
+<footer id="contacto" class="border-t border-[var(--line)] py-14 px-4" style="padding-bottom:calc(3.5rem + env(safe-area-inset-bottom,0px))">
+  <div class="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center gap-8 text-center md:text-left">
+    <div>
+      <div class="flex items-center gap-3 justify-center md:justify-start"><img data-logo alt="" class="h-16 w-16 object-contain" style="mix-blend-mode:lighten"><div class="display text-3xl">Wolves <span class="aqua">Flag Football</span></div></div>
+      <p class="text-sm text-[var(--mut)] mt-1">Liga UadeC · Velocidad y precisión</p>
+    </div>
+    <div class="flex gap-3 osw text-sm">
+      <a class="card px-4 py-2" href="#" aria-label="Instagram">Instagram</a>
+      <a class="card px-4 py-2" href="#" aria-label="TikTok">TikTok</a>
+      <a class="card px-4 py-2" href="#" aria-label="Facebook">Facebook</a>
+    </div>
+    <a class="btn" href="https://wa.me/520000000000" target="_blank" rel="noopener">WhatsApp</a>
+  </div>
+  <p class="text-center text-xs text-[var(--mut)] mt-10">© 2026 Wolves Flag Football. Todos los derechos reservados. · <a href="#" data-pv class="aqua underline">Aviso de privacidad</a></p>
+</footer>
+
+<script>
+const LOGO="/logo.png";document.querySelectorAll('[data-logo]').forEach(i=>i.src=LOGO);
+const games={
+ next:[{d:"Sáb 5 Dic",h:"10:00 AM",c:"Campo Principal UadeC",r:"Tigres Flag"},{d:"Sáb 12 Dic",h:"12:00 PM",c:"Cancha 2 UadeC",r:"Águilas FF"},{d:"Sáb 19 Dic",h:"9:00 AM",c:"Campo Principal UadeC",r:"Toros Saltillo"}],
+ res:[{d:"Sáb 28 Nov",h:"Final",c:"Campo Principal UadeC",r:"Búhos FF",a:32,b:14},{d:"Sáb 21 Nov",h:"Final",c:"Cancha 2 UadeC",r:"Leones FF",a:21,b:24},{d:"Sáb 14 Nov",h:"Final",c:"Campo Principal UadeC",r:"Halcones",a:40,b:7}]};
+const gEl=document.getElementById('games');
+function showGames(k){
+ gEl.innerHTML=games[k].map(g=>{
+  const res=k==='res',win=res&&g.a>g.b;
+  return `<article class="card p-5">
+   <div class="flex justify-between osw text-xs text-[var(--mut)]"><span>${g.d}</span><span>${g.h}</span></div>
+   <div class="flex items-center justify-between my-5">
+    <div class="text-center"><div class="display text-2xl aqua">Wolves</div>${res?`<div class="display text-5xl">${g.a}</div>`:''}</div>
+    <div class="osw text-[var(--mut)]">VS</div>
+    <div class="text-center"><div class="display text-2xl">${g.r}</div>${res?`<div class="display text-5xl">${g.b}</div>`:''}</div>
+   </div>
+   <div class="flex justify-between items-center text-sm text-[var(--mut)]"><span>${g.c}</span>${res?`<span class="osw px-2 py-1 ${win?'bg-[var(--aqua)] text-black':'bg-white/10 text-white'}">${win?'Victoria':'Derrota'}</span>`:'<span class="osw aqua">Próximo</span>'}</div>
+  </article>`}).join('');
+}
+document.querySelectorAll('.tab[data-t]').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab[data-t]').forEach(x=>x.classList.remove('on'));b.classList.add('on');showGames(b.dataset.t)});
+showGames('next');
+
+const P=[["Diego Ramírez",7,"QB"],["Luis Herrera",11,"WR"],["Marco Salinas",1,"WR"],["Iván Cortés",54,"Center"],["Raúl Mendoza",99,"Rusher"],["Jorge Vela",23,"DB"],["Andrés Peña",10,"QB"],["Carlos Treviño",88,"WR"],["Emilio Garza",92,"Rusher"],["Hugo Ledesma",5,"DB"],["Pablo Ortiz",52,"Center"],["Sergio Núñez",21,"DB"]];
+const pos=["Todos","QB","WR","Center","Rusher","DB"];
+const fEl=document.getElementById('filters'),pEl=document.getElementById('players');
+fEl.innerHTML=pos.map((p,i)=>`<button class="tab ${i?'':'on'}" data-p="${p}">${p}</button>`).join('');
+function showPlayers(f){
+ pEl.innerHTML=P.filter(p=>f==='Todos'||p[2]===f).map(p=>`<article class="card overflow-hidden">
+  <div class="photo h-44 md:h-52 flex items-end justify-center">
+   <span class="display absolute top-2 right-3 text-5xl text-[var(--aqua)]/90 z-10">${p[1]}</span>
+   <svg class="relative z-10" width="120" height="130" viewBox="0 0 120 130" fill="#0b1819" stroke="#00f0d0" stroke-width="2"><circle cx="60" cy="38" r="22"/><path d="M12 130c0-34 20-54 48-54s48 20 48 54z"/></svg>
+  </div>
+  <div class="p-4"><div class="osw text-sm md:text-base">${p[0]}</div><div class="osw text-xs aqua mt-1">${p[2]} · #${p[1]}</div></div></article>`).join('');
+}
+fEl.onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;fEl.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));b.classList.add('on');showPlayers(b.dataset.p)};
+showPlayers('Todos');
+
+const G=["Touchdown en el último segundo","Intercepción en zona roja","Final del torneo UadeC","Bandera clave del DB","Pase largo de Diego","Celebración de la manada"];
+document.getElementById('gallery').innerHTML=G.map((t,i)=>`<figure class="photo card group h-40 md:h-56 ${i===0?'col-span-2 md:col-span-2 md:row-span-1':''}">
+ <svg class="absolute inset-0 w-full h-full opacity-30 group-hover:opacity-60 transition" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid slice"><ellipse cx="100" cy="70" rx="46" ry="26" fill="none" stroke="#00f0d0" stroke-width="3" transform="rotate(${i*25-30} 100 70)"/><path d="M60 70h80M100 52v36" stroke="#00f0d0" stroke-width="2" transform="rotate(${i*25-30} 100 70)"/></svg>
+ <figcaption class="absolute bottom-0 inset-x-0 z-10 p-3 osw text-sm bg-gradient-to-t from-black/90 to-transparent">${t}</figcaption></figure>`).join('');
+
+document.getElementById('burger').onclick=()=>document.getElementById('mobmenu').classList.toggle('hidden');
+document.querySelectorAll('#mobmenu a').forEach(a=>a.onclick=()=>document.getElementById('mobmenu').classList.add('hidden'));
+const $=id=>document.getElementById(id);
+document.querySelectorAll('[data-pv]').forEach(a=>a.onclick=e=>{e.preventDefault();$('pvd').showModal()});
+document.querySelector('#form [name=foto]').onchange=e=>{const f=e.target.files[0],p=$('fotoPrev');if(f&&f.type.startsWith('image/')){p.src=URL.createObjectURL(f);p.classList.remove('hidden')}else p.classList.add('hidden')};
+$('form').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),er=$('err');er.classList.add('hidden');$('ok').classList.add('hidden');let m='';
+ if(!/^[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d$/.test(String(f.get('curp')).toUpperCase().trim()))m='La CURP no tiene un formato válido.';
+ for(const k of ['foto','acta','curpf']){const x=f.get(k);if(x&&x.size>5*1024*1024)m='Cada archivo debe pesar máximo 5 MB.'}
+ if(Number(f.get('e'))<18&&!String(f.get('tutor')).trim())m='Si eres menor de 18 años, indica el nombre de tu padre, madre o tutor.';
+ if(m){er.textContent=m;er.classList.remove('hidden');return}
+ const btn=e.target.querySelector('button[type=submit]');btn.disabled=true;
+ fetch('/api/jugadores',{method:'POST',body:new FormData(e.target)}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'No se pudo enviar el registro.');
+  $('ok').textContent='¡Registro recibido! Te contactaremos pronto.';$('ok').classList.remove('hidden');e.target.reset();$('fotoPrev').classList.add('hidden')})
+ .catch(x=>{er.textContent=x.message;er.classList.remove('hidden')}).finally(()=>{btn.disabled=false})};
+
+const io=new IntersectionObserver(es=>es.forEach(x=>x.isIntersecting&&x.target.classList.add('in')),{threshold:.1});
+document.querySelectorAll('.fade').forEach(el=>io.observe(el));
+</script>
+</body>
+</html>
