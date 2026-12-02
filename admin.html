@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Admin · Wolves</title>
+<style>
+:root{--bg:#07090a;--card:#0f1415;--line:#1c2527;--aq:#00f0d0;--t:#e8f0ef;--m:#8da09e;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:15px Inter,system-ui,sans-serif;padding:16px}
+h1,h2{font-family:Oswald,Impact,sans-serif;text-transform:uppercase;letter-spacing:.05em;margin:.2em 0}h1 span,.aq{color:var(--aq)}
+.card{background:var(--card);border:1px solid var(--line);padding:16px;margin:12px 0}
+input,select,button{font:inherit;padding:.65rem .8rem;background:#0a0f10;border:1px solid var(--line);color:var(--t);max-width:100%}
+button{background:var(--aq);color:#031210;font-weight:700;border:0;cursor:pointer}button.o{background:transparent;color:var(--t);border:1px solid var(--aq)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.g{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+a{color:var(--aq)}.m{color:var(--m);font-size:.85rem}img{width:72px;height:72px;object-fit:cover;border:1px solid var(--aq)}
+table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid var(--line);text-align:left;font-size:.9rem}.deb{color:#ff7a7a}
+.hide{display:none}.tabs button{margin-right:6px}
+</style></head><body>
+<div id="login" class="card" style="max-width:360px;margin:12vh auto">
+  <h1>Wolves <span>Admin</span></h1>
+  <form id="lf" class="row" style="flex-direction:column;align-items:stretch">
+    <input id="u" placeholder="Usuario" autocomplete="username" required>
+    <input id="p" type="password" placeholder="Contraseña" autocomplete="current-password" required>
+    <button>Entrar</button><div id="le" class="m"></div>
+  </form>
+</div>
+
+<div id="app" class="hide">
+  <div class="row" style="justify-content:space-between"><h1>Wolves <span>Admin</span></h1><button class="o" id="out">Salir</button></div>
+  <div class="tabs"><button id="t1">Jugadores</button><button class="o" id="t2">Cargos y pagos</button></div>
+
+  <section id="s1"><div id="players" class="g"></div></section>
+
+  <section id="s2" class="hide">
+    <div class="card"><h2>Nuevo cargo</h2>
+      <form id="cf" class="row">
+        <select id="cj" required></select>
+        <select id="cc"><option>Inscripción</option><option>Mensualidad</option><option>Uniformes</option><option>Bandas</option><option>Merch Wolves Flag Football</option><option>Otros</option></select>
+        <input id="co" class="hide" placeholder="Concepto">
+        <input id="ct" type="number" min="1" step="0.01" placeholder="Total MXN" required><button>Crear cargo</button>
+      </form>
+    </div>
+    <div class="card" style="overflow-x:auto"><h2>Saldos</h2>
+      <table><thead><tr><th>Jugador</th><th>Concepto</th><th>Total</th><th>Pagado</th><th>Debe</th><th></th></tr></thead><tbody id="cargos"></tbody></table>
+    </div>
+    <div class="card hide" id="pay"><h2>Registrar pago · <span class="aq" id="ptit"></span></h2>
+      <form id="pf" class="row">
+        <input id="pm" type="number" min="1" step="0.01" placeholder="Monto" required>
+        <select id="pt"><option>Efectivo</option><option>Transferencia</option><option>Tarjeta</option></select>
+        <input id="pn" placeholder="Nota (opcional)">
+        <label class="m"><input id="pe" type="checkbox" checked> Enviar recibo por correo</label>
+        <button>Guardar pago y generar recibo</button><button type="button" class="o" id="pc">Cancelar</button>
+      </form><div id="pr" class="m" style="margin-top:8px"></div>
+    </div>
+  </section>
+</div>
+
+<script>
+const $=i=>document.getElementById(i);
+const el=(t,p={},...k)=>{const e=document.createElement(t);Object.assign(e,p);e.append(...k);return e};
+const $$=n=>'$'+Number(n).toLocaleString('es-MX',{minimumFractionDigits:2});
+async function api(u,o={}){const r=await fetch(u,{credentials:'same-origin',headers:{'content-type':'application/json'},...o,body:o.body&&JSON.stringify(o.body)});
+  const j=await r.json().catch(()=>({}));if(r.status===401&&u!=='/api/login'){show(false)}if(!r.ok)throw new Error(j.error||'Error');return j}
+function show(on){$('login').classList.toggle('hide',on);$('app').classList.toggle('hide',!on);if(on)load()}
+$('lf').onsubmit=async e=>{e.preventDefault();try{await api('/api/login',{method:'POST',body:{user:$('u').value,pass:$('p').value}});$('p').value='';show(true)}catch(x){$('le').textContent=x.message}};
+$('out').onclick=async()=>{await api('/api/logout',{method:'POST'});show(false)};
+api('/api/admin/ping').then(()=>show(true)).catch(()=>{});
+const tab=n=>{$('s1').classList.toggle('hide',n!==1);$('s2').classList.toggle('hide',n!==2);$('t1').className=n===1?'':'o';$('t2').className=n===2?'':'o'};
+$('t1').onclick=()=>tab(1);$('t2').onclick=()=>tab(2);
+$('cc').onchange=e=>{const o=e.target.value==='Otros';$('co').classList.toggle('hide',!o);$('co').required=o};
+
+async function load(){
+  const js=await api('/api/admin/jugadores');
+  $('players').replaceChildren(...js.map(j=>el('div',{className:'card'},
+    el('div',{className:'row'},j.foto_url?el('img',{src:j.foto_url,alt:''}):'',el('div',{},el('b',{},j.nombre),el('div',{className:'m'},`${j.edad} años · ${j.posicion||''}`))),
+    el('div',{className:'m'},'CURP: '+j.curp),el('div',{className:'m'},[j.telefono,j.correo].filter(Boolean).join(' · ')),
+    j.tutor?el('div',{className:'m'},'Tutor: '+j.tutor):'',
+    el('div',{className:'row'},...[['Acta',j.acta_url],['CURP doc.',j.curp_url]].map(([n,u])=>u?el('a',{href:u,target:'_blank',rel:'noopener'},n):'')),
+    el('div',{className:'m'},'Enlaces válidos 5 min · recargar para renovar'))));
+  $('cj').replaceChildren(...js.map(j=>el('option',{value:j.id},j.nombre)));
+  const cs=await api('/api/admin/cargos');
+  $('cargos').replaceChildren(...cs.map(c=>el('tr',{},el('td',{},c.nombre),el('td',{},c.concepto),el('td',{},$$(c.total)),el('td',{},$$(c.pagado)),
+    el('td',{className:+c.saldo>0?'deb':'aq'},$$(c.saldo)),
+    el('td',{},+c.saldo>0?el('button',{onclick:()=>openPay(c)},'Pagar'):'Liquidado'))));
+}
+let cur=null;
+function openPay(c){cur=c;$('ptit').textContent=`${c.nombre} · ${c.concepto} (debe ${$$(c.saldo)})`;$('pm').max=c.saldo;$('pm').value=c.saldo;$('pr').textContent='';$('pay').classList.remove('hide');$('pay').scrollIntoView({behavior:'smooth'})}
+$('pc').onclick=()=>$('pay').classList.add('hide');
+$('cf').onsubmit=async e=>{e.preventDefault();try{await api('/api/admin/cargos',{method:'POST',body:{jugador_id:$('cj').value,concepto:$('cc').value==='Otros'?$('co').value:$('cc').value,total:$('ct').value}});e.target.reset();load()}catch(x){alert(x.message)}};
+$('pf').onsubmit=async e=>{e.preventDefault();try{
+  const r=await api('/api/admin/pagos',{method:'POST',body:{cargo_id:cur.id,monto:$('pm').value,metodo:$('pt').value,nota:$('pn').value,enviar:$('pe').checked}});
+  $('pr').replaceChildren(`Pago guardado. Folio ${r.folio}. `,r.enviado?'Recibo enviado por correo. ':($('pe').checked?'No se pudo enviar el correo (¿el jugador tiene correo?). ':''),el('a',{href:'/api/admin/recibo/'+r.folio,target:'_blank'},'Abrir PDF'));
+  load()}catch(x){$('pr').textContent=x.message}};
+</script></body></html>
